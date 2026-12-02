@@ -1,0 +1,347 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+
+<html lang="en">
+
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <title>LCOV - fuzz_coverage.info - src/common/bloom.cpp</title>
+  <link rel="stylesheet" type="text/css" href="../../gcov.css">
+</head>
+
+<body>
+
+          <table width="100%" border=0 cellspacing=0 cellpadding=0>
+            <tr><td class="title">LCOV - code coverage report</td></tr>
+            <tr><td class="ruler"><img src="../../glass.png" width=3 height=3 alt=""></td></tr>
+
+            <tr>
+              <td width="100%">
+                <table cellpadding=1 border=0 width="100%">
+          <tr>
+            <td width="10%" class="headerItem">Current view:</td>
+            <td width="10%" class="headerValue"><a href="../../index.html" title="Click to go to top-level">top level</a> - <a href="index.html" title="Click to go to directory src/common">src/common</a> - bloom.cpp<span style="font-size: 80%;"> (source / <a href="bloom.cpp.func-c.html" title="Click to go to function table">functions</a>)</span></td>
+            <td width="5%"></td>
+            <td width="5%"></td>
+            <td width="5%" class="headerCovTableHead">Coverage</td>
+            <td width="5%" class="headerCovTableHead" title="Covered + Uncovered code">Total</td>
+            <td width="5%" class="headerCovTableHead" title="Exercised code only">Hit</td>
+          </tr>
+          <tr>
+            <td class="headerItem">Test:</td>
+            <td class="headerValue">fuzz_coverage.info</td>
+            <td></td>
+            <td class="headerItem">Lines:</td>
+            <td class="headerCovTableEntryHi">100.0&nbsp;%</td>
+            <td class="headerCovTableEntry">115</td>
+            <td class="headerCovTableEntry">115</td>
+          </tr>
+          <tr>
+            <td class="headerItem">Test Date:</td>
+            <td class="headerValue">2026-12-02 09:58:04</td>
+            <td></td>
+            <td class="headerItem">Functions:</td>
+            <td class="headerCovTableEntryHi">100.0&nbsp;%</td>
+            <td class="headerCovTableEntry">13</td>
+            <td class="headerCovTableEntry">13</td>
+          </tr>
+          <tr>
+            <td></td>
+            <td></td>
+            <td></td>
+            <td class="headerItem">Branches:</td>
+            <td class="headerCovTableEntryMed">80.1&nbsp;%</td>
+            <td class="headerCovTableEntry">146</td>
+            <td class="headerCovTableEntry">117</td>
+          </tr>
+                  <tr><td><img src="../../glass.png" width=3 height=3 alt=""></td></tr>
+                </table>
+              </td>
+            </tr>
+
+            <tr><td class="ruler"><img src="../../glass.png" width=3 height=3 alt=""></td></tr>
+          </table>
+
+          <table cellpadding=0 cellspacing=0 border=0>
+            <tr>
+              <td><br></td>
+            </tr>
+            <tr>
+              <td>
+<pre class="sourceHeading">             Branch data     Line data    Source code</pre>
+<pre class="source">
+<span id="L1"><span class="lineNum">       1</span>                 :             : // Copyright (c) 2012-present The Bitcoin Core developers</span>
+<span id="L2"><span class="lineNum">       2</span>                 :             : // Distributed under the MIT software license, see the accompanying</span>
+<span id="L3"><span class="lineNum">       3</span>                 :             : // file COPYING or http://www.opensource.org/licenses/mit-license.php.</span>
+<span id="L4"><span class="lineNum">       4</span>                 :             : </span>
+<span id="L5"><span class="lineNum">       5</span>                 :             : #include &lt;common/bloom.h&gt;</span>
+<span id="L6"><span class="lineNum">       6</span>                 :             : </span>
+<span id="L7"><span class="lineNum">       7</span>                 :             : #include &lt;hash.h&gt;</span>
+<span id="L8"><span class="lineNum">       8</span>                 :             : #include &lt;primitives/transaction.h&gt;</span>
+<span id="L9"><span class="lineNum">       9</span>                 :             : #include &lt;random.h&gt;</span>
+<span id="L10"><span class="lineNum">      10</span>                 :             : #include &lt;script/script.h&gt;</span>
+<span id="L11"><span class="lineNum">      11</span>                 :             : #include &lt;script/solver.h&gt;</span>
+<span id="L12"><span class="lineNum">      12</span>                 :             : #include &lt;span.h&gt;</span>
+<span id="L13"><span class="lineNum">      13</span>                 :             : #include &lt;streams.h&gt;</span>
+<span id="L14"><span class="lineNum">      14</span>                 :             : #include &lt;util/check.h&gt;</span>
+<span id="L15"><span class="lineNum">      15</span>                 :             : #include &lt;util/fastrange.h&gt;</span>
+<span id="L16"><span class="lineNum">      16</span>                 :             : #include &lt;util/overflow.h&gt;</span>
+<span id="L17"><span class="lineNum">      17</span>                 :             : </span>
+<span id="L18"><span class="lineNum">      18</span>                 :             : #include &lt;algorithm&gt;</span>
+<span id="L19"><span class="lineNum">      19</span>                 :             : #include &lt;cmath&gt;</span>
+<span id="L20"><span class="lineNum">      20</span>                 :             : #include &lt;compare&gt;</span>
+<span id="L21"><span class="lineNum">      21</span>                 :             : #include &lt;vector&gt;</span>
+<span id="L22"><span class="lineNum">      22</span>                 :             : </span>
+<span id="L23"><span class="lineNum">      23</span>                 :             : static constexpr double LN2SQUARED = 0.4804530139182014246671025263266649717305529515945455;</span>
+<span id="L24"><span class="lineNum">      24</span>                 :             : static constexpr double LN2 = 0.6931471805599453094172321214581765680755001343602552;</span>
+<span id="L25"><span class="lineNum">      25</span>                 :             : </span>
+<span id="L26"><span class="lineNum">      26</span>                 :<span class="tlaGNC">        1059 : static unsigned int BloomFilterSize(const unsigned int elements, const double false_positive_rate)</span></span>
+<span id="L27"><span class="lineNum">      27</span>                 :             : {</span>
+<span id="L28"><span class="lineNum">      28</span>   [<span class="tlaGBC" title="fallthrough branch &quot;2 -&gt; 3&quot; was taken 1059 times"> + </span><span class="tlaUNC" title="branch &quot;2 -&gt; 5&quot; was not taken"> - </span><span class="tlaGBC" title="fallthrough branch &quot;3 -&gt; 4&quot; was taken 1059 times"> + </span><span class="tlaUNC" title="branch &quot;3 -&gt; 5&quot; was not taken"> - </span> :<span class="tlaGNC">        1059 :     Assert(std::isfinite(false_positive_rate) &amp;&amp; false_positive_rate &gt;= 0 &amp;&amp; false_positive_rate &lt;= 1);</span></span>
+<span class="lineNum">        </span>          <span class="tlaUNC" title="fallthrough branch &quot;4 -&gt; 5&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;4 -&gt; 6&quot; was taken 1059 times"> + </span>]
+<span id="L29"><span class="lineNum">      29</span>         [<span class="tlaGBC" title="fallthrough branch &quot;7 -&gt; 8&quot; was taken 1011 times"> + </span><span class="tlaGBC" title="branch &quot;7 -&gt; 12&quot; was taken 48 times"> + </span>]:<span class="tlaGNC">        1059 :     if (elements == 0) return 0; // Must precede the zero-rate case to preserve empty-filter semantics.</span></span>
+<span id="L30"><span class="lineNum">      30</span>         [<span class="tlaGBC" title="fallthrough branch &quot;8 -&gt; 9&quot; was taken 725 times"> + </span><span class="tlaGBC" title="branch &quot;8 -&gt; 12&quot; was taken 286 times"> + </span>]:<span class="tlaGNC">        1011 :     if (false_positive_rate == 0) return MAX_BLOOM_FILTER_SIZE; // Avoid log(0) raising FE_DIVBYZERO.</span></span>
+<span id="L31"><span class="lineNum">      31</span>         [<span class="tlaGBC" title="fallthrough branch &quot;9 -&gt; 10&quot; was taken 134 times"> + </span><span class="tlaGBC" title="branch &quot;9 -&gt; 11&quot; was taken 591 times"> + </span>]:<span class="tlaGNC">         859 :     return std::min(-1 / LN2SQUARED * elements * log(false_positive_rate), MAX_BLOOM_FILTER_SIZE * 8.0) / 8;</span></span>
+<span id="L32"><span class="lineNum">      32</span>                 :             : }</span>
+<span id="L33"><span class="lineNum">      33</span>                 :             : </span>
+<span id="L34"><span class="lineNum">      34</span>                 :<span class="tlaGNC">        1059 : CBloomFilter::CBloomFilter(const unsigned int nElements, const double nFPRate, const unsigned int nTweakIn, unsigned char nFlagsIn) :</span></span>
+<span id="L35"><span class="lineNum">      35</span>                 :             :     /**</span>
+<span id="L36"><span class="lineNum">      36</span>                 :             :      * The ideal size for a bloom filter with a given number of elements and false positive rate is:</span>
+<span id="L37"><span class="lineNum">      37</span>                 :             :      * - nElements * log(fp rate) / ln(2)^2</span>
+<span id="L38"><span class="lineNum">      38</span>                 :             :      * We ignore filter parameters which will create a bloom filter larger than the protocol limits</span>
+<span id="L39"><span class="lineNum">      39</span>                 :             :      */</span>
+<span id="L40"><span class="lineNum">      40</span>                 :<span class="tlaGNC">        1059 :     vData(BloomFilterSize(nElements, nFPRate)),</span></span>
+<span id="L41"><span class="lineNum">      41</span>                 :             :     /**</span>
+<span id="L42"><span class="lineNum">      42</span>                 :             :      * The ideal number of hash functions is filter size * ln(2) / number of elements</span>
+<span id="L43"><span class="lineNum">      43</span>                 :             :      * Again, we ignore filter parameters which will create a bloom filter with more hash functions than the protocol limits</span>
+<span id="L44"><span class="lineNum">      44</span>                 :             :      * See https://en.wikipedia.org/wiki/Bloom_filter for an explanation of these formulas</span>
+<span id="L45"><span class="lineNum">      45</span>                 :             :      */</span>
+<span id="L46"><span class="lineNum">      46</span>   [<span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 1011 times"> + </span><span class="tlaGBC" title="branch &quot;4 -&gt; 9&quot; was taken 48 times"> + </span><span class="tlaUNC" title="fallthrough branch &quot;5 -&gt; 6&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;5 -&gt; 7&quot; was taken 1011 times"> + </span> :<span class="tlaGNC">        1059 :     nHashFuncs(nElements == 0 ? 0 : std::min((unsigned int)(vData.size() * 8 / nElements * LN2), MAX_HASH_FUNCS)),</span></span>
+<span class="lineNum">        </span>          <span class="tlaGBC" title="fallthrough branch &quot;7 -&gt; 8&quot; was taken 967 times"> + </span><span class="tlaGBC" title="branch &quot;7 -&gt; 9&quot; was taken 44 times"> + </span>]
+<span id="L47"><span class="lineNum">      47</span>                 :<span class="tlaGNC">        1059 :     nTweak(nTweakIn),</span></span>
+<span id="L48"><span class="lineNum">      48</span>                 :<span class="tlaGNC">        1059 :     nFlags(nFlagsIn)</span></span>
+<span id="L49"><span class="lineNum">      49</span>                 :             : {</span>
+<span id="L50"><span class="lineNum">      50</span>                 :<span class="tlaGNC">        1059 : }</span></span>
+<span id="L51"><span class="lineNum">      51</span>                 :             : </span>
+<span id="L52"><span class="lineNum">      52</span>                 :<span class="tlaGNC">      143168 : inline unsigned int CBloomFilter::Hash(unsigned int nHashNum, std::span&lt;const unsigned char&gt; vDataToHash) const</span></span>
+<span id="L53"><span class="lineNum">      53</span>                 :             : {</span>
+<span id="L54"><span class="lineNum">      54</span>                 :             :     // 0xFBA4C795 chosen as it guarantees a reasonable bit difference between nHashNum values.</span>
+<span id="L55"><span class="lineNum">      55</span>         [<span class="tlaUNC" title="fallthrough branch &quot;3 -&gt; 4&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;3 -&gt; 5&quot; was taken 143168 times"> + </span>]:<span class="tlaGNC">      143168 :     return MurmurHash3(nHashNum * 0xFBA4C795 + nTweak, vDataToHash) % (vData.size() * 8);</span></span>
+<span id="L56"><span class="lineNum">      56</span>                 :             : }</span>
+<span id="L57"><span class="lineNum">      57</span>                 :             : </span>
+<span id="L58"><span class="lineNum">      58</span>                 :<span class="tlaGNC">       61651 : void CBloomFilter::insert(std::span&lt;const unsigned char&gt; vKey)</span></span>
+<span id="L59"><span class="lineNum">      59</span>                 :             : {</span>
+<span id="L60"><span class="lineNum">      60</span>         [<span class="tlaGBC" title="branch &quot;2 -&gt; 5&quot; was taken 56211 times"> + </span><span class="tlaGBC" title="branch &quot;2 -&gt; 6&quot; was taken 5440 times"> + </span>]:<span class="tlaGNC">       61651 :     if (vData.empty()) // Avoid divide-by-zero (CVE-2013-5700)</span></span>
+<span id="L61"><span class="lineNum">      61</span>                 :             :         return;</span>
+<span id="L62"><span class="lineNum">      62</span>         [<span class="tlaGBC" title="branch &quot;5 -&gt; 3&quot; was taken 24534 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;5 -&gt; 6&quot; was taken 56211 times"> + </span>]:<span class="tlaGNC">       80745 :     for (unsigned int i = 0; i &lt; nHashFuncs; i++)</span></span>
+<span id="L63"><span class="lineNum">      63</span>                 :             :     {</span>
+<span id="L64"><span class="lineNum">      64</span>                 :<span class="tlaGNC">       24534 :         unsigned int nIndex = Hash(i, vKey);</span></span>
+<span id="L65"><span class="lineNum">      65</span>                 :             :         // Sets bit nIndex of vData</span>
+<span id="L66"><span class="lineNum">      66</span>                 :<span class="tlaGNC">       24534 :         vData[nIndex &gt;&gt; 3] |= (1 &lt;&lt; (7 &amp; nIndex));</span></span>
+<span id="L67"><span class="lineNum">      67</span>                 :             :     }</span>
+<span id="L68"><span class="lineNum">      68</span>                 :             : }</span>
+<span id="L69"><span class="lineNum">      69</span>                 :             : </span>
+<span id="L70"><span class="lineNum">      70</span>                 :<span class="tlaGNC">       12061 : void CBloomFilter::insert(const COutPoint&amp; outpoint)</span></span>
+<span id="L71"><span class="lineNum">      71</span>                 :             : {</span>
+<span id="L72"><span class="lineNum">      72</span>                 :<span class="tlaGNC">       12061 :     DataStream stream{};</span></span>
+<span id="L73"><span class="lineNum">      73</span>         [<span class="tlaGBC" title="fallthrough branch &quot;2 -&gt; 3&quot; was taken 12061 times"> + </span><span class="tlaUNC" title="exception branch &quot;2 -&gt; 7&quot; was not taken"> - </span>]:<span class="tlaGNC">       12061 :     stream &lt;&lt; outpoint;</span></span>
+<span id="L74"><span class="lineNum">      74</span>         [<span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 12061 times"> + </span><span class="tlaUNC" title="exception branch &quot;4 -&gt; 7&quot; was not taken"> - </span>]:<span class="tlaGNC">       12061 :     insert(MakeUCharSpan(stream));</span></span>
+<span id="L75"><span class="lineNum">      75</span>                 :<span class="tlaGNC">       12061 : }</span></span>
+<span id="L76"><span class="lineNum">      76</span>                 :             : </span>
+<span id="L77"><span class="lineNum">      77</span>                 :<span class="tlaGNC">      270286 : bool CBloomFilter::contains(std::span&lt;const unsigned char&gt; vKey) const</span></span>
+<span id="L78"><span class="lineNum">      78</span>                 :             : {</span>
+<span id="L79"><span class="lineNum">      79</span>         [<span class="tlaGBC" title="branch &quot;2 -&gt; 6&quot; was taken 259556 times"> + </span><span class="tlaGBC" title="branch &quot;2 -&gt; 7&quot; was taken 10730 times"> + </span>]:<span class="tlaGNC">      270286 :     if (vData.empty()) // Avoid divide-by-zero (CVE-2013-5700)</span></span>
+<span id="L80"><span class="lineNum">      80</span>                 :             :         return true;</span>
+<span id="L81"><span class="lineNum">      81</span>         [<span class="tlaGBC" title="branch &quot;6 -&gt; 3&quot; was taken 118634 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 195098 times"> + </span>]:<span class="tlaGNC">      313732 :     for (unsigned int i = 0; i &lt; nHashFuncs; i++)</span></span>
+<span id="L82"><span class="lineNum">      82</span>                 :             :     {</span>
+<span id="L83"><span class="lineNum">      83</span>                 :<span class="tlaGNC">      118634 :         unsigned int nIndex = Hash(i, vKey);</span></span>
+<span id="L84"><span class="lineNum">      84</span>                 :             :         // Checks bit nIndex of vData</span>
+<span id="L85"><span class="lineNum">      85</span>         [<span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 54176 times"> + </span><span class="tlaGBC" title="branch &quot;4 -&gt; 7&quot; was taken 64458 times"> + </span>]:<span class="tlaGNC">      118634 :         if (!(vData[nIndex &gt;&gt; 3] &amp; (1 &lt;&lt; (7 &amp; nIndex))))</span></span>
+<span id="L86"><span class="lineNum">      86</span>                 :             :             return false;</span>
+<span id="L87"><span class="lineNum">      87</span>                 :             :     }</span>
+<span id="L88"><span class="lineNum">      88</span>                 :             :     return true;</span>
+<span id="L89"><span class="lineNum">      89</span>                 :             : }</span>
+<span id="L90"><span class="lineNum">      90</span>                 :             : </span>
+<span id="L91"><span class="lineNum">      91</span>                 :<span class="tlaGNC">       39825 : bool CBloomFilter::contains(const COutPoint&amp; outpoint) const</span></span>
+<span id="L92"><span class="lineNum">      92</span>                 :             : {</span>
+<span id="L93"><span class="lineNum">      93</span>                 :<span class="tlaGNC">       39825 :     DataStream stream{};</span></span>
+<span id="L94"><span class="lineNum">      94</span>         [<span class="tlaGBC" title="fallthrough branch &quot;2 -&gt; 3&quot; was taken 39825 times"> + </span><span class="tlaUNC" title="exception branch &quot;2 -&gt; 7&quot; was not taken"> - </span>]:<span class="tlaGNC">       39825 :     stream &lt;&lt; outpoint;</span></span>
+<span id="L95"><span class="lineNum">      95</span>         [<span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 39825 times"> + </span><span class="tlaUNC" title="exception branch &quot;4 -&gt; 7&quot; was not taken"> - </span>]:<span class="tlaGNC">       39825 :     return contains(MakeUCharSpan(stream));</span></span>
+<span id="L96"><span class="lineNum">      96</span>                 :<span class="tlaGNC">       39825 : }</span></span>
+<span id="L97"><span class="lineNum">      97</span>                 :             : </span>
+<span id="L98"><span class="lineNum">      98</span>                 :<span class="tlaGNC">      105956 : bool CBloomFilter::IsWithinSizeConstraints() const</span></span>
+<span id="L99"><span class="lineNum">      99</span>                 :             : {</span>
+<span id="L100"><span class="lineNum">     100</span>   [<span class="tlaUNC" title="fallthrough branch &quot;2 -&gt; 3&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;2 -&gt; 4&quot; was taken 105956 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 105953 times"> + </span><span class="tlaGBC" title="branch &quot;4 -&gt; 6&quot; was taken 3 times"> + </span> :<span class="tlaGNC">      105956 :     return vData.size() &lt;= MAX_BLOOM_FILTER_SIZE &amp;&amp; nHashFuncs &lt;= MAX_HASH_FUNCS;</span></span>
+<span class="lineNum">        </span>          <span class="tlaGBC" title="fallthrough branch &quot;5 -&gt; 6&quot; was taken 229 times"> + </span><span class="tlaGBC" title="branch &quot;5 -&gt; 7&quot; was taken 105724 times"> + </span>]
+<span id="L101"><span class="lineNum">     101</span>                 :             : }</span>
+<span id="L102"><span class="lineNum">     102</span>                 :             : </span>
+<span id="L103"><span class="lineNum">     103</span>                 :<span class="tlaGNC">      207298 : bool CBloomFilter::IsRelevantAndUpdate(const CTransaction&amp; tx)</span></span>
+<span id="L104"><span class="lineNum">     104</span>                 :             : {</span>
+<span id="L105"><span class="lineNum">     105</span>                 :<span class="tlaGNC">      207298 :     bool fFound = false;</span></span>
+<span id="L106"><span class="lineNum">     106</span>                 :             :     // Match if the filter contains the hash of tx</span>
+<span id="L107"><span class="lineNum">     107</span>                 :             :     //  for finding tx when they appear in a block</span>
+<span id="L108"><span class="lineNum">     108</span>         [<span class="tlaGBC" title="fallthrough branch &quot;2 -&gt; 3&quot; was taken 42597 times"> + </span><span class="tlaGBC" title="branch &quot;2 -&gt; 66&quot; was taken 164701 times"> + </span>]:<span class="tlaGNC">      207298 :     if (vData.empty()) // zero-size = &quot;match-all&quot; filter</span></span>
+<span id="L109"><span class="lineNum">     109</span>                 :             :         return true;</span>
+<span id="L110"><span class="lineNum">     110</span>                 :<span class="tlaGNC">       42597 :     const Txid&amp; hash = tx.GetHash();</span></span>
+<span id="L111"><span class="lineNum">     111</span>         [<span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 35027 times"> + </span><span class="tlaGBC" title="branch &quot;4 -&gt; 34&quot; was taken 7570 times"> + </span>]:<span class="tlaGNC">       42597 :     if (contains(hash.ToUint256()))</span></span>
+<span id="L112"><span class="lineNum">     112</span>                 :<span class="tlaGNC">       35027 :         fFound = true;</span></span>
+<span id="L113"><span class="lineNum">     113</span>                 :             : </span>
+<span id="L114"><span class="lineNum">     114</span>   [<span class="tlaUNC" title="fallthrough branch &quot;35 -&gt; 36&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;35 -&gt; 37&quot; was taken 170859 times"> + </span><span class="tlaGBC" title="branch &quot;37 -&gt; 6&quot; was taken 128262 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;37 -&gt; 38&quot; was taken 42597 times"> + </span>]:<span class="tlaGNC">      170859 :     for (unsigned int i = 0; i &lt; tx.vout.size(); i++)</span></span>
+<span id="L115"><span class="lineNum">     115</span>                 :             :     {</span>
+<span id="L116"><span class="lineNum">     116</span>         [<span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 92923 times"> + </span><span class="tlaGBC" title="branch &quot;6 -&gt; 8&quot; was taken 35339 times"> + </span>]:<span class="tlaGNC">      128262 :         const CTxOut&amp; txout = tx.vout[i];</span></span>
+<span id="L117"><span class="lineNum">     117</span>                 :             :         // Match if the filter contains any arbitrary script data element in any scriptPubKey in tx</span>
+<span id="L118"><span class="lineNum">     118</span>                 :             :         // If this matches, also add the specific output that was matched.</span>
+<span id="L119"><span class="lineNum">     119</span>                 :             :         // This means clients don't have to update the filter themselves when a new relevant tx</span>
+<span id="L120"><span class="lineNum">     120</span>                 :             :         // is discovered in order to find spending transactions, which avoids round-tripping and race conditions.</span>
+<span id="L121"><span class="lineNum">     121</span>         [<span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 92923 times"> + </span><span class="tlaGBC" title="branch &quot;6 -&gt; 8&quot; was taken 35339 times"> + </span>]:<span class="tlaGNC">      128262 :         CScript::const_iterator pc = txout.scriptPubKey.begin();</span></span>
+<span id="L122"><span class="lineNum">     122</span>                 :<span class="tlaGNC">      128262 :         std::vector&lt;unsigned char&gt; data;</span></span>
+<span id="L123"><span class="lineNum">     123</span>   [<span class="tlaGBC" title="fallthrough branch &quot;26 -&gt; 27&quot; was taken 345258 times"> + </span><span class="tlaGBC" title="branch &quot;26 -&gt; 30&quot; was taken 36699 times"> + </span><span class="tlaGBC" title="branch &quot;31 -&gt; 10&quot; was taken 345258 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;31 -&gt; 32&quot; was taken 36699 times"> + </span>]:<span class="tlaGNC">      763914 :         while (pc &lt; txout.scriptPubKey.end())</span></span>
+<span id="L124"><span class="lineNum">     124</span>                 :             :         {</span>
+<span id="L125"><span class="lineNum">     125</span>                 :<span class="tlaGNC">      345258 :             opcodetype opcode;</span></span>
+<span id="L126"><span class="lineNum">     126</span>   [<span class="tlaGBC" title="fallthrough branch &quot;10 -&gt; 11&quot; was taken 345258 times"> + </span><span class="tlaUNC" title="exception branch &quot;10 -&gt; 69&quot; was not taken"> - </span><span class="tlaGBC" title="fallthrough branch &quot;11 -&gt; 12&quot; was taken 309784 times"> + </span><span class="tlaGBC" title="branch &quot;11 -&gt; 32&quot; was taken 35474 times"> + </span>]:<span class="tlaGNC">      345258 :             if (!txout.scriptPubKey.GetOp(pc, opcode, data))</span></span>
+<span id="L127"><span class="lineNum">     127</span>                 :             :                 break;</span>
+<span id="L128"><span class="lineNum">     128</span>   [<span class="tlaUNC" title="fallthrough branch &quot;12 -&gt; 13&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;12 -&gt; 14&quot; was taken 309784 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;14 -&gt; 15&quot; was taken 80260 times"> + </span><span class="tlaGBC" title="branch &quot;14 -&gt; 18&quot; was taken 229524 times"> + </span> :<span class="tlaGNC">      333955 :             if (data.size() != 0 &amp;&amp; contains(data))</span></span>
+<span class="lineNum">        </span> <span class="tlaGBC" title="fallthrough branch &quot;15 -&gt; 16&quot; was taken 80260 times"> + </span><span class="tlaUNC" title="exception branch &quot;15 -&gt; 69&quot; was not taken"> - </span><span class="tlaGBC" title="fallthrough branch &quot;16 -&gt; 17&quot; was taken 24171 times"> + </span><span class="tlaGBC" title="branch &quot;16 -&gt; 18&quot; was taken 56089 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;18 -&gt; 19&quot; was taken 56089 times"> + </span> 
+<span class="lineNum">        </span>             <span class="tlaGBC" title="branch &quot;18 -&gt; 26&quot; was taken 253695 times"> + </span>]
+<span id="L129"><span class="lineNum">     129</span>                 :             :             {</span>
+<span id="L130"><span class="lineNum">     130</span>                 :<span class="tlaGNC">       56089 :                 fFound = true;</span></span>
+<span id="L131"><span class="lineNum">     131</span>         [<span class="tlaGBC" title="fallthrough branch &quot;19 -&gt; 20&quot; was taken 909 times"> + </span><span class="tlaGBC" title="branch &quot;19 -&gt; 21&quot; was taken 55180 times"> + </span>]:<span class="tlaGNC">       56089 :                 if ((nFlags &amp; BLOOM_UPDATE_MASK) == BLOOM_UPDATE_ALL)</span></span>
+<span id="L132"><span class="lineNum">     132</span>         [<span class="tlaGBC" title="fallthrough branch &quot;20 -&gt; 32&quot; was taken 909 times"> + </span><span class="tlaUNC" title="exception branch &quot;20 -&gt; 69&quot; was not taken"> - </span>]:<span class="tlaGNC">         909 :                     insert(COutPoint(hash, i));</span></span>
+<span id="L133"><span class="lineNum">     133</span>         [<span class="tlaGBC" title="fallthrough branch &quot;21 -&gt; 22&quot; was taken 33040 times"> + </span><span class="tlaGBC" title="branch &quot;21 -&gt; 32&quot; was taken 22140 times"> + </span>]:<span class="tlaGNC">       55180 :                 else if ((nFlags &amp; BLOOM_UPDATE_MASK) == BLOOM_UPDATE_P2PUBKEY_ONLY)</span></span>
+<span id="L134"><span class="lineNum">     134</span>                 :             :                 {</span>
+<span id="L135"><span class="lineNum">     135</span>                 :<span class="tlaGNC">       33040 :                     std::vector&lt;std::vector&lt;unsigned char&gt; &gt; vSolutions;</span></span>
+<span id="L136"><span class="lineNum">     136</span>         [<span class="tlaGBC" title="fallthrough branch &quot;22 -&gt; 23&quot; was taken 33040 times"> + </span><span class="tlaUNC" title="exception branch &quot;22 -&gt; 67&quot; was not taken"> - </span>]:<span class="tlaGNC">       33040 :                     TxoutType type = Solver(txout.scriptPubKey, vSolutions);</span></span>
+<span id="L137"><span class="lineNum">     137</span>         [<span class="tlaGBC" title="fallthrough branch &quot;23 -&gt; 24&quot; was taken 2370 times"> + </span><span class="tlaGBC" title="branch &quot;23 -&gt; 25&quot; was taken 30670 times"> + </span>]:<span class="tlaGNC">       33040 :                     if (type == TxoutType::PUBKEY || type == TxoutType::MULTISIG) {</span></span>
+<span id="L138"><span class="lineNum">     138</span>         [<span class="tlaGBC" title="fallthrough branch &quot;24 -&gt; 25&quot; was taken 2370 times"> + </span><span class="tlaUNC" title="exception branch &quot;24 -&gt; 67&quot; was not taken"> - </span>]:<span class="tlaGNC">        2370 :                         insert(COutPoint(hash, i));</span></span>
+<span id="L139"><span class="lineNum">     139</span>                 :             :                     }</span>
+<span id="L140"><span class="lineNum">     140</span>                 :<span class="tlaGNC">       33040 :                 }</span></span>
+<span id="L141"><span class="lineNum">     141</span>                 :             :                 break;</span>
+<span id="L142"><span class="lineNum">     142</span>                 :             :             }</span>
+<span id="L143"><span class="lineNum">     143</span>                 :             :         }</span>
+<span id="L144"><span class="lineNum">     144</span>                 :<span class="tlaGNC">      128262 :     }</span></span>
+<span id="L145"><span class="lineNum">     145</span>                 :             : </span>
+<span id="L146"><span class="lineNum">     146</span>         [<span class="tlaGBC" title="fallthrough branch &quot;38 -&gt; 39&quot; was taken 7367 times"> + </span><span class="tlaGBC" title="branch &quot;38 -&gt; 66&quot; was taken 35230 times"> + </span>]:<span class="tlaGNC">       42597 :     if (fFound)</span></span>
+<span id="L147"><span class="lineNum">     147</span>                 :             :         return true;</span>
+<span id="L148"><span class="lineNum">     148</span>                 :             : </span>
+<span id="L149"><span class="lineNum">     149</span>         [<span class="tlaGBC" title="branch &quot;65 -&gt; 40&quot; was taken 22261 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;65 -&gt; 66&quot; was taken 6825 times"> + </span>]:<span class="tlaGNC">       29086 :     for (const CTxIn&amp; txin : tx.vin)</span></span>
+<span id="L150"><span class="lineNum">     150</span>                 :             :     {</span>
+<span id="L151"><span class="lineNum">     151</span>                 :             :         // Match if the filter contains an outpoint tx spends</span>
+<span id="L152"><span class="lineNum">     152</span>         [<span class="tlaGBC" title="fallthrough branch &quot;41 -&gt; 42&quot; was taken 21946 times"> + </span><span class="tlaGBC" title="branch &quot;41 -&gt; 66&quot; was taken 315 times"> + </span>]:<span class="tlaGNC">       22261 :         if (contains(txin.prevout))</span></span>
+<span id="L153"><span class="lineNum">     153</span>                 :             :             return true;</span>
+<span id="L154"><span class="lineNum">     154</span>                 :             : </span>
+<span id="L155"><span class="lineNum">     155</span>                 :             :         // Match if the filter contains any arbitrary script data element in any scriptSig in tx</span>
+<span id="L156"><span class="lineNum">     156</span>         [<span class="tlaGBC" title="fallthrough branch &quot;42 -&gt; 43&quot; was taken 15913 times"> + </span><span class="tlaGBC" title="branch &quot;42 -&gt; 44&quot; was taken 6033 times"> + </span>]:<span class="tlaGNC">       21946 :         CScript::const_iterator pc = txin.scriptSig.begin();</span></span>
+<span id="L157"><span class="lineNum">     157</span>                 :<span class="tlaGNC">       21946 :         std::vector&lt;unsigned char&gt; data;</span></span>
+<span id="L158"><span class="lineNum">     158</span>   [<span class="tlaGBC" title="fallthrough branch &quot;57 -&gt; 58&quot; was taken 58336 times"> + </span><span class="tlaGBC" title="branch &quot;57 -&gt; 61&quot; was taken 13548 times"> + </span><span class="tlaGBC" title="branch &quot;62 -&gt; 46&quot; was taken 58336 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;62 -&gt; 63&quot; was taken 13548 times"> + </span>]:<span class="tlaGNC">      143768 :         while (pc &lt; txin.scriptSig.end())</span></span>
+<span id="L159"><span class="lineNum">     159</span>                 :             :         {</span>
+<span id="L160"><span class="lineNum">     160</span>                 :<span class="tlaGNC">       58336 :             opcodetype opcode;</span></span>
+<span id="L161"><span class="lineNum">     161</span>   [<span class="tlaGBC" title="fallthrough branch &quot;46 -&gt; 47&quot; was taken 58336 times"> + </span><span class="tlaUNC" title="exception branch &quot;46 -&gt; 71&quot; was not taken"> - </span><span class="tlaGBC" title="fallthrough branch &quot;47 -&gt; 48&quot; was taken 50165 times"> + </span><span class="tlaGBC" title="branch &quot;47 -&gt; 63&quot; was taken 8171 times"> + </span>]:<span class="tlaGNC">       58336 :             if (!txin.scriptSig.GetOp(pc, opcode, data))</span></span>
+<span id="L162"><span class="lineNum">     162</span>                 :             :                 break;</span>
+<span id="L163"><span class="lineNum">     163</span>   [<span class="tlaUNC" title="fallthrough branch &quot;48 -&gt; 49&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;48 -&gt; 50&quot; was taken 50165 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;50 -&gt; 51&quot; was taken 9560 times"> + </span><span class="tlaGBC" title="branch &quot;50 -&gt; 54&quot; was taken 40605 times"> + </span> :<span class="tlaGNC">       59498 :             if (data.size() != 0 &amp;&amp; contains(data))</span></span>
+<span class="lineNum">        </span> <span class="tlaGBC" title="fallthrough branch &quot;51 -&gt; 52&quot; was taken 9560 times"> + </span><span class="tlaUNC" title="exception branch &quot;51 -&gt; 71&quot; was not taken"> - </span><span class="tlaGBC" title="fallthrough branch &quot;52 -&gt; 53&quot; was taken 9333 times"> + </span><span class="tlaGBC" title="branch &quot;52 -&gt; 54&quot; was taken 227 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;54 -&gt; 55&quot; was taken 227 times"> + </span> 
+<span class="lineNum">        </span>             <span class="tlaGBC" title="branch &quot;54 -&gt; 57&quot; was taken 49938 times"> + </span>]
+<span id="L164"><span class="lineNum">     164</span>                 :<span class="tlaGNC">         227 :                 return true;</span></span>
+<span id="L165"><span class="lineNum">     165</span>                 :             :         }</span>
+<span id="L166"><span class="lineNum">     166</span>                 :<span class="tlaGNC">       21946 :     }</span></span>
+<span id="L167"><span class="lineNum">     167</span>                 :             : </span>
+<span id="L168"><span class="lineNum">     168</span>                 :             :     return false;</span>
+<span id="L169"><span class="lineNum">     169</span>                 :             : }</span>
+<span id="L170"><span class="lineNum">     170</span>                 :             : </span>
+<span id="L171"><span class="lineNum">     171</span>         [<span class="tlaUNC" title="fallthrough branch &quot;2 -&gt; 3&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;2 -&gt; 4&quot; was taken 68909 times"> + </span>]:<span class="tlaGNC">       68909 : CRollingBloomFilter::CRollingBloomFilter(const unsigned int nElements, const double fpRate)</span></span>
+<span id="L172"><span class="lineNum">     172</span>                 :             : {</span>
+<span id="L173"><span class="lineNum">     173</span>                 :<span class="tlaGNC">       68909 :     double logFpRate = log(fpRate);</span></span>
+<span id="L174"><span class="lineNum">     174</span>                 :             :     /* The optimal number of hash functions is log(fpRate) / log(0.5), but</span>
+<span id="L175"><span class="lineNum">     175</span>                 :             :      * restrict it to the range 1-50. */</span>
+<span id="L176"><span class="lineNum">     176</span>   [<span class="tlaUNC" title="fallthrough branch &quot;2 -&gt; 3&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;2 -&gt; 4&quot; was taken 68909 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;4 -&gt; 5&quot; was taken 68870 times"> + </span><span class="tlaGBC" title="branch &quot;4 -&gt; 6&quot; was taken 39 times"> + </span>]:<span class="tlaGNC">       68909 :     nHashFuncs = std::max(1, std::min((int)round(logFpRate / log(0.5)), 50));</span></span>
+<span id="L177"><span class="lineNum">     177</span>                 :             :     /* In this rolling bloom filter, we'll store between 2 and 3 generations of nElements / 2 entries. */</span>
+<span id="L178"><span class="lineNum">     178</span>         [<span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 68909 times"> + </span><span class="tlaUNC" title="exception branch &quot;6 -&gt; 9&quot; was not taken"> - </span>]:<span class="tlaGNC">       68909 :     nEntriesPerGeneration = CeilDiv(nElements, 2u);</span></span>
+<span id="L179"><span class="lineNum">     179</span>                 :<span class="tlaGNC">       68909 :     uint32_t nMaxElements = nEntriesPerGeneration * 3;</span></span>
+<span id="L180"><span class="lineNum">     180</span>                 :             :     /* The maximum fpRate = pow(1.0 - exp(-nHashFuncs * nMaxElements / nFilterBits), nHashFuncs)</span>
+<span id="L181"><span class="lineNum">     181</span>                 :             :      * =&gt;          pow(fpRate, 1.0 / nHashFuncs) = 1.0 - exp(-nHashFuncs * nMaxElements / nFilterBits)</span>
+<span id="L182"><span class="lineNum">     182</span>                 :             :      * =&gt;          1.0 - pow(fpRate, 1.0 / nHashFuncs) = exp(-nHashFuncs * nMaxElements / nFilterBits)</span>
+<span id="L183"><span class="lineNum">     183</span>                 :             :      * =&gt;          log(1.0 - pow(fpRate, 1.0 / nHashFuncs)) = -nHashFuncs * nMaxElements / nFilterBits</span>
+<span id="L184"><span class="lineNum">     184</span>                 :             :      * =&gt;          nFilterBits = -nHashFuncs * nMaxElements / log(1.0 - pow(fpRate, 1.0 / nHashFuncs))</span>
+<span id="L185"><span class="lineNum">     185</span>                 :             :      * =&gt;          nFilterBits = -nHashFuncs * nMaxElements / log(1.0 - exp(logFpRate / nHashFuncs))</span>
+<span id="L186"><span class="lineNum">     186</span>                 :             :      */</span>
+<span id="L187"><span class="lineNum">     187</span>                 :<span class="tlaGNC">       68909 :     uint32_t nFilterBits = (uint32_t)ceil(-1.0 * nHashFuncs * nMaxElements / log(1.0 - exp(logFpRate / nHashFuncs)));</span></span>
+<span id="L188"><span class="lineNum">     188</span>         [<span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 68909 times"> + </span><span class="tlaUNC" title="exception branch &quot;6 -&gt; 9&quot; was not taken"> - </span>]:<span class="tlaGNC">       68909 :     data.clear();</span></span>
+<span id="L189"><span class="lineNum">     189</span>                 :             :     /* For each data element we need to store 2 bits. If both bits are 0, the</span>
+<span id="L190"><span class="lineNum">     190</span>                 :             :      * bit is treated as unset. If the bits are (01), (10), or (11), the bit is</span>
+<span id="L191"><span class="lineNum">     191</span>                 :             :      * treated as set in generation 1, 2, or 3 respectively.</span>
+<span id="L192"><span class="lineNum">     192</span>                 :             :      * These bits are stored in separate integers: position P corresponds to bit</span>
+<span id="L193"><span class="lineNum">     193</span>                 :             :      * (P &amp; 63) of the integers data[(P &gt;&gt; 6) * 2] and data[(P &gt;&gt; 6) * 2 + 1]. */</span>
+<span id="L194"><span class="lineNum">     194</span>         [<span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 68909 times"> + </span><span class="tlaUNC" title="exception branch &quot;6 -&gt; 9&quot; was not taken"> - </span>]:<span class="tlaGNC">       68909 :     data.resize(CeilDiv(nFilterBits, 64u) &lt;&lt; 1);</span></span>
+<span id="L195"><span class="lineNum">     195</span>         [<span class="tlaGBC" title="fallthrough branch &quot;7 -&gt; 8&quot; was taken 68909 times"> + </span><span class="tlaUNC" title="exception branch &quot;7 -&gt; 9&quot; was not taken"> - </span>]:<span class="tlaGNC">       68909 :     reset();</span></span>
+<span id="L196"><span class="lineNum">     196</span>                 :<span class="tlaGNC">       68909 : }</span></span>
+<span id="L197"><span class="lineNum">     197</span>                 :             : </span>
+<span id="L198"><span class="lineNum">     198</span>                 :             : /* Similar to CBloomFilter::Hash */</span>
+<span id="L199"><span class="lineNum">     199</span>                 :<span class="tlaGNC">    24146542 : static inline uint32_t RollingBloomHash(unsigned int nHashNum, uint32_t nTweak, std::span&lt;const unsigned char&gt; vDataToHash)</span></span>
+<span id="L200"><span class="lineNum">     200</span>                 :             : {</span>
+<span id="L201"><span class="lineNum">     201</span>                 :<span class="tlaGNC">    24146542 :     return MurmurHash3(nHashNum * 0xFBA4C795 + nTweak, vDataToHash);</span></span>
+<span id="L202"><span class="lineNum">     202</span>                 :             : }</span>
+<span id="L203"><span class="lineNum">     203</span>                 :             : </span>
+<span id="L204"><span class="lineNum">     204</span>                 :<span class="tlaGNC">     1071977 : void CRollingBloomFilter::insert(std::span&lt;const unsigned char&gt; vKey)</span></span>
+<span id="L205"><span class="lineNum">     205</span>                 :             : {</span>
+<span id="L206"><span class="lineNum">     206</span>         [<span class="tlaGBC" title="fallthrough branch &quot;2 -&gt; 3&quot; was taken 24525 times"> + </span><span class="tlaGBC" title="branch &quot;2 -&gt; 10&quot; was taken 1047452 times"> + </span>]:<span class="tlaGNC">     1071977 :     if (nEntriesThisGeneration == nEntriesPerGeneration) {</span></span>
+<span id="L207"><span class="lineNum">     207</span>                 :<span class="tlaGNC">       24525 :         nEntriesThisGeneration = 0;</span></span>
+<span id="L208"><span class="lineNum">     208</span>                 :<span class="tlaGNC">       24525 :         nGeneration++;</span></span>
+<span id="L209"><span class="lineNum">     209</span>         [<span class="tlaGBC" title="fallthrough branch &quot;3 -&gt; 4&quot; was taken 7269 times"> + </span><span class="tlaGBC" title="branch &quot;3 -&gt; 5&quot; was taken 17256 times"> + </span>]:<span class="tlaGNC">       24525 :         if (nGeneration == 4) {</span></span>
+<span id="L210"><span class="lineNum">     210</span>                 :<span class="tlaGNC">        7269 :             nGeneration = 1;</span></span>
+<span id="L211"><span class="lineNum">     211</span>                 :             :         }</span>
+<span id="L212"><span class="lineNum">     212</span>                 :<span class="tlaGNC">       24525 :         uint64_t nGenerationMask1 = 0 - (uint64_t)(nGeneration &amp; 1);</span></span>
+<span id="L213"><span class="lineNum">     213</span>                 :<span class="tlaGNC">       24525 :         uint64_t nGenerationMask2 = 0 - (uint64_t)(nGeneration &gt;&gt; 1);</span></span>
+<span id="L214"><span class="lineNum">     214</span>                 :             :         /* Wipe old entries that used this generation number. */</span>
+<span id="L215"><span class="lineNum">     215</span>   [<span class="tlaUNC" title="fallthrough branch &quot;7 -&gt; 8&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;7 -&gt; 9&quot; was taken 181154 times"> + </span><span class="tlaGBC" title="branch &quot;9 -&gt; 6&quot; was taken 156629 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;9 -&gt; 10&quot; was taken 24525 times"> + </span>]:<span class="tlaGNC">      181154 :         for (uint32_t p = 0; p &lt; data.size(); p += 2) {</span></span>
+<span id="L216"><span class="lineNum">     216</span>                 :<span class="tlaGNC">      156629 :             uint64_t p1 = data[p], p2 = data[p + 1];</span></span>
+<span id="L217"><span class="lineNum">     217</span>                 :<span class="tlaGNC">      156629 :             uint64_t mask = (p1 ^ nGenerationMask1) | (p2 ^ nGenerationMask2);</span></span>
+<span id="L218"><span class="lineNum">     218</span>                 :<span class="tlaGNC">      156629 :             data[p] = p1 &amp; mask;</span></span>
+<span id="L219"><span class="lineNum">     219</span>                 :<span class="tlaGNC">      156629 :             data[p + 1] = p2 &amp; mask;</span></span>
+<span id="L220"><span class="lineNum">     220</span>                 :             :         }</span>
+<span id="L221"><span class="lineNum">     221</span>                 :             :     }</span>
+<span id="L222"><span class="lineNum">     222</span>                 :<span class="tlaGNC">     1071977 :     nEntriesThisGeneration++;</span></span>
+<span id="L223"><span class="lineNum">     223</span>                 :             : </span>
+<span id="L224"><span class="lineNum">     224</span>         [<span class="tlaGBC" title="branch &quot;15 -&gt; 11&quot; was taken 16590742 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;15 -&gt; 16&quot; was taken 1071977 times"> + </span>]:<span class="tlaGNC">    17662719 :     for (int n = 0; n &lt; nHashFuncs; n++) {</span></span>
+<span id="L225"><span class="lineNum">     225</span>                 :<span class="tlaGNC">    16590742 :         uint32_t h = RollingBloomHash(n, nTweak, vKey);</span></span>
+<span id="L226"><span class="lineNum">     226</span>                 :<span class="tlaGNC">    16590742 :         int bit = h &amp; 0x3F;</span></span>
+<span id="L227"><span class="lineNum">     227</span>                 :             :         /* FastMod works with the upper bits of h, so it is safe to ignore that the lower bits of h are already used for bit. */</span>
+<span id="L228"><span class="lineNum">     228</span>         [<span class="tlaUNC" title="fallthrough branch &quot;12 -&gt; 13&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;12 -&gt; 14&quot; was taken 16590742 times"> + </span>]:<span class="tlaGNC">    16590742 :         uint32_t pos = FastRange32(h, data.size());</span></span>
+<span id="L229"><span class="lineNum">     229</span>                 :             :         /* The lowest bit of pos is ignored, and set to zero for the first bit, and to one for the second. */</span>
+<span id="L230"><span class="lineNum">     230</span>                 :<span class="tlaGNC">    16590742 :         data[pos &amp; ~1U] = (data[pos &amp; ~1U] &amp; ~(uint64_t{1} &lt;&lt; bit)) | (uint64_t(nGeneration &amp; 1)) &lt;&lt; bit;</span></span>
+<span id="L231"><span class="lineNum">     231</span>                 :<span class="tlaGNC">    16590742 :         data[pos | 1] = (data[pos | 1] &amp; ~(uint64_t{1} &lt;&lt; bit)) | (uint64_t(nGeneration &gt;&gt; 1)) &lt;&lt; bit;</span></span>
+<span id="L232"><span class="lineNum">     232</span>                 :             :     }</span>
+<span id="L233"><span class="lineNum">     233</span>                 :<span class="tlaGNC">     1071977 : }</span></span>
+<span id="L234"><span class="lineNum">     234</span>                 :             : </span>
+<span id="L235"><span class="lineNum">     235</span>                 :<span class="tlaGNC">     2554615 : bool CRollingBloomFilter::contains(std::span&lt;const unsigned char&gt; vKey) const</span></span>
+<span id="L236"><span class="lineNum">     236</span>                 :             : {</span>
+<span id="L237"><span class="lineNum">     237</span>         [<span class="tlaGBC" title="branch &quot;8 -&gt; 3&quot; was taken 7555800 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;8 -&gt; 9&quot; was taken 252612 times"> + </span>]:<span class="tlaGNC">     7808412 :     for (int n = 0; n &lt; nHashFuncs; n++) {</span></span>
+<span id="L238"><span class="lineNum">     238</span>                 :<span class="tlaGNC">     7555800 :         uint32_t h = RollingBloomHash(n, nTweak, vKey);</span></span>
+<span id="L239"><span class="lineNum">     239</span>                 :<span class="tlaGNC">     7555800 :         int bit = h &amp; 0x3F;</span></span>
+<span id="L240"><span class="lineNum">     240</span>   [<span class="tlaUNC" title="fallthrough branch &quot;4 -&gt; 5&quot; was not taken"> - </span><span class="tlaGBC" title="branch &quot;4 -&gt; 6&quot; was taken 7555800 times"> + </span><span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 5253797 times"> + </span><span class="tlaGBC" title="branch &quot;6 -&gt; 9&quot; was taken 2302003 times"> + </span>]:<span class="tlaGNC">     7555800 :         uint32_t pos = FastRange32(h, data.size());</span></span>
+<span id="L241"><span class="lineNum">     241</span>                 :             :         /* If the relevant bit is not set in either data[pos &amp; ~1] or data[pos | 1], the filter does not contain vKey */</span>
+<span id="L242"><span class="lineNum">     242</span>         [<span class="tlaGBC" title="fallthrough branch &quot;6 -&gt; 7&quot; was taken 5253797 times"> + </span><span class="tlaGBC" title="branch &quot;6 -&gt; 9&quot; was taken 2302003 times"> + </span>]:<span class="tlaGNC">     7555800 :         if (!(((data[pos &amp; ~1U] | data[pos | 1]) &gt;&gt; bit) &amp; 1)) {</span></span>
+<span id="L243"><span class="lineNum">     243</span>                 :             :             return false;</span>
+<span id="L244"><span class="lineNum">     244</span>                 :             :         }</span>
+<span id="L245"><span class="lineNum">     245</span>                 :             :     }</span>
+<span id="L246"><span class="lineNum">     246</span>                 :             :     return true;</span>
+<span id="L247"><span class="lineNum">     247</span>                 :             : }</span>
+<span id="L248"><span class="lineNum">     248</span>                 :             : </span>
+<span id="L249"><span class="lineNum">     249</span>                 :<span class="tlaGNC">      202806 : void CRollingBloomFilter::reset()</span></span>
+<span id="L250"><span class="lineNum">     250</span>                 :             : {</span>
+<span id="L251"><span class="lineNum">     251</span>                 :<span class="tlaGNC">      202806 :     nTweak = FastRandomContext().rand&lt;unsigned int&gt;();</span></span>
+<span id="L252"><span class="lineNum">     252</span>                 :<span class="tlaGNC">      202806 :     nEntriesThisGeneration = 0;</span></span>
+<span id="L253"><span class="lineNum">     253</span>                 :<span class="tlaGNC">      202806 :     nGeneration = 1;</span></span>
+<span id="L254"><span class="lineNum">     254</span>                 :<span class="tlaGNC">      202806 :     std::fill(data.begin(), data.end(), 0);</span></span>
+<span id="L255"><span class="lineNum">     255</span>                 :<span class="tlaGNC">      202806 : }</span></span>
+        </pre>
+              </td>
+            </tr>
+          </table>
+          <br>
+
+          <table width="100%" border=0 cellspacing=0 cellpadding=0>
+            <tr><td class="ruler"><img src="../../glass.png" width=3 height=3 alt=""></td></tr>
+            <tr><td class="versionInfo">Generated by: <a href="https://github.com/linux-test-project/lcov" target="_parent">LCOV version </a></td></tr>
+          </table>
+          <br>
+
+</body>
+</html>
